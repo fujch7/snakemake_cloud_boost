@@ -330,7 +330,7 @@ class Workflow(WorkflowExecutorInterface):
                 if smk.endswith(".smk"):
                     files.append(smk)
             # resources
-            for x in ["snakemake_storage_plugin_volcanotos","snakemake_plugin_common","snakemake_executor_plugin_command_wrapper"]:
+            for x in [f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}","snakemake_plugin_common"]:
                 for y in sys.path:
                     temp_path = os.path.join(y, x)
                     if os.path.exists(temp_path):
