@@ -694,8 +694,8 @@ class Executor(RemoteExecutor):
     @retry_decorator             
     async def run_cancel(self, active_jobs):
         instances_status = await self.list_all_instances([x.external_jobid.serverid for x in active_jobs])
-        if (len(instances_status) < len(active_jobs)) or ("Starting" in instances_status.values()):
-            await asyncio.sleep(20) # "Starting"状态可能无法释放，等变成"Running"
+        if (len(instances_status) < len(active_jobs)) or ("STARTING" in instances_status.values()):
+            await asyncio.sleep(20) # "STARTING"状态可能无法释放，等变成"Running"
         delete_instances_request = volcenginesdkecs.DeleteInstancesRequest(instance_ids=[x.external_jobid.serverid for x in active_jobs])
         await asyncio.to_thread(self.ecs_client.delete_instances, delete_instances_request)
         for j in active_jobs:

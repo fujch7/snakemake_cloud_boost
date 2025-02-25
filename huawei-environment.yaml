@@ -146,4 +146,4 @@ dependencies:
       - pyinstaller==6.11.0
       - pyinstaller-hooks-contrib==2024.9
       - esdk-obs-python
-      - huaweicloudsdkvpc
+      - huaweicloudsdkecs

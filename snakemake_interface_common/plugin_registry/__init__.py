@@ -74,7 +74,10 @@ class PluginRegistryBase(ABC):
                 self.module_prefix
             ):
                 continue
-            module = importlib.import_module(moduleinfo.name)
+            try:
+                module = importlib.import_module(moduleinfo.name)
+            except ModuleNotFoundError:
+                continue
             self.register_plugin(moduleinfo.name, module)
 
     def register_plugin(self, name: str, plugin: types.ModuleType):
