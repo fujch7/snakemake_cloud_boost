@@ -288,16 +288,18 @@ class StorageObject(
         # print(f"retrieve_object: {bucket}   {prefix}")
         # print(f"self.local_path: {self.local_path()}")
         if self.is_dir(bucket=bucket, prefix=prefix):
-            self.local_path().mkdir(parents=True, exist_ok=True)
             all_obj = self.list_all_objects(bucket, prefix = f"{prefix}/")
             with ThreadPoolExecutor(5) as executor:
                 futures = []
                 for k in all_obj:
                     _ = k.key.removeprefix(f"{prefix}/")
-                    futures.append(executor.submit(self.storage_client.downloadFile, bucket, k.key, str(self.local_path()) + f"/{_}", 1024 * 1024 * 64, 5, True))
+                    local_path = self.local_path() / _
+                    local_path.parent.mkdir(parents=True, exist_ok=True)
+                    futures.append(executor.submit(self.storage_client.downloadFile, bucket, k.key, str(local_path), 1024 * 1024 * 64, 5, True))
                 for future in futures:
                     future.result()
         else:
+            self.local_path().parent.mkdir(parents=True, exist_ok=True)
             self.storage_client.downloadFile(bucket, prefix, str(self.local_path()), 1024 * 1024 * 64, 5, True)
 
     @set_defaults
