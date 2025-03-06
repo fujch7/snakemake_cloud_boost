@@ -83,7 +83,7 @@ class ExecutorSettings(ExecutorSettingsBase):
     )
      
     def __post_init__(self):
-        cred_path = os.path.expanduser("/home/fujch/.akskconfig")
+        cred_path = os.path.expanduser("~fujch/.akskconfig")
         if os.path.exists(cred_path):
             cred = Configs(cred_path).Defaults
 
