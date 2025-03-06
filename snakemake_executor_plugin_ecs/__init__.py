@@ -82,7 +82,14 @@ class ExecutorSettings(ExecutorSettingsBase):
             "required": True,
         },
     )
-     
+    sys_image_id: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": "Huawei ECS system image id",
+            "required": False,
+        },
+    )    
+ 
     def __post_init__(self):
         cred_path = os.path.expanduser("/home/fujch/.akskconfig")
         if os.path.exists(cred_path):
@@ -181,6 +188,7 @@ class Executor(RemoteExecutor):
         self.storage_provider_settings = self.workflow.storage_provider_settings[self.workflow.storage_settings.default_storage_provider].get_settings()
         self.prefix1 = self.workflow.storage_settings.local_storage_prefix
         self.prefix2 = self.workflow.storage_settings.default_storage_provider
+        self.sys_image_id = self.workflow.executor_settings.sys_image_id
         if self.prefix1.is_absolute():
             self.pwd = ""
         else:
@@ -430,7 +438,7 @@ class Executor(RemoteExecutor):
             [
                 prefix, #
                 self.get_envvar_declarations(), # export SNAKEMAKE_STORAGE_HuaweiTOS_ACCESS_KEY_ID=...
-                f"""mkdir -p {self.pwd}{self.prefix1} && mountpoint -q {self.pwd}{self.prefix1} || mount $(mount | grep " /mnt/data0 " | awk '{{print $1}}') {self.pwd}{self.prefix1} 2>/dev/null || true &&""",
+                f"""mkdir -p /mnt/sfs_turbo && mount -t nfs -o vers=3,nolock,actimeo=3600 172.16.204.158:/ /mnt/sfs_turbo && mkdir -p {self.pwd}{self.prefix1} && mountpoint -q {self.pwd}{self.prefix1} || mount $(mount | grep " /mnt/data0 " | awk '{{print $1}}') {self.pwd}{self.prefix1} 2>/dev/null || true &&""",
                 "umount /mnt/data0 || true &&",
                 # "mgbash pdownload -s snakemake/sources -t /usr/local/workflow/sources &&",
                 "export PATH=/usr/local/workflow/mambaforge/envs/snakemake/bin/:/usr/local/workflow/bin:$PATH &&",
@@ -516,7 +524,11 @@ class Executor(RemoteExecutor):
         remote_cmd = f"{command_prefix}{content}{command_suffix}"
         
         # wrapper 2
-        mgbash_script = f'''mgbash run -t {cores} -m {mem_gb} -n {remote_jobname} {mgbashParams} -s {remote_cmd_path}'''
+        if self.sys_image_id:
+            sys_image_str = f" -i {self.sys_image_id}"
+        else:
+            sys_image_str = ""
+        mgbash_script = f'''mgbash run{sys_image_str} -t {cores} -m {mem_gb} -n {remote_jobname} {mgbashParams} -s {remote_cmd_path}'''
 
         self.logger.debug(f"Command of running mgbash:\n{mgbash_script}")
         with open(mgbash_script_path, "w") as f1, open(remote_cmd_path, "w") as f2:
@@ -530,15 +542,27 @@ class Executor(RemoteExecutor):
     async def list_all_instances(self, all_serverid: list):
         instances_status = {}
         # from pprint import pprint
-        grouped_serverid = group_near(all_serverid)
-        for this_round_serverid in grouped_serverid:
-            request = NovaListServersDetailsRequest()
-            request.server_id = this_round_serverid
-            res = await asyncio.to_thread(self.ecs_client.nova_list_servers_details, request)
-            # pprint(res)
-            for instance in res.servers:
-                instances_status[instance.id] = instance.status
-            await asyncio.sleep(0.2)
+        # grouped_serverid = group_near(all_serverid)
+        # for this_round_serverid in grouped_serverid:
+        #     request = ListCloudServersRequest()
+        #     request.id = this_round_serverid
+        #     res = await asyncio.to_thread(self.ecs_client.list_cloud_servers, request)
+        #     # pprint(res)
+        #     for instance in res.servers:
+        #         instances_status[instance.id] = instance.status
+        #     await asyncio.sleep(0.2)
+        if all_serverid:
+            request = ListCloudServersRequest()
+            request.limit = 100
+            request.id = all_serverid
+            while True:
+                response = await asyncio.to_thread(self.ecs_client.list_cloud_servers, request)
+                for instance in response.servers:
+                    instances_status[instance.id] = instance.status
+                if response.servers_links:
+                    request.marker=r.id
+                else:
+                    break
         return instances_status
 
     @retry_decorator
@@ -552,9 +576,9 @@ class Executor(RemoteExecutor):
         else:
             # 再查一遍
             await asyncio.sleep(0.5)
-            request = NovaListServersDetailsRequest()
-            request.server_id = [external_jobid.serverid]
-            res = await asyncio.to_thread(self.ecs_client.nova_list_servers_details, request)
+            request = ListCloudServersRequest()
+            request.id = [external_jobid.serverid]
+            res = await asyncio.to_thread(self.ecs_client.list_cloud_servers, request)
             for instance in res.servers:
                 if instance.status == "DELETED":
                     if await self.fileExists(_logPath):
@@ -615,9 +639,10 @@ class Executor(RemoteExecutor):
             "FinishedButUnknown",
             "STARTFAILED"
         ]
-        
-        instances_status = await self.list_all_instances([x.external_jobid.serverid for x in active_jobs])
-        
+        none_status = {x.external_jobid.serverid:"STARTFAILED" for x in active_jobs if x.external_jobid.serverid is None}
+        instances_status = await self.list_all_instances([x.external_jobid.serverid for x in active_jobs if x.external_jobid.serverid is not None])
+        instances_status.update(none_status)
+        self.logger.debug(f"instance_status1: {instances_status}") 
         # 是否有没有获取到的, 可能已经成功释放，或者是未知原因消失，或者是未查询到的，或者状态为DELETED
         missed = len(instances_status) < len(active_jobs)
         if missed or ("DELETED" in instances_status.values()):
@@ -626,8 +651,10 @@ class Executor(RemoteExecutor):
             all_unknown_tasks = []
             for x in active_jobs:
                 if x.external_jobid.serverid not in instances_status:
+                    self.logger.debug(f"missed: {x.external_jobid}")
                     all_unknown_tasks.append(self.get_unknown_status(x.external_jobid))
                 elif instances_status[x.external_jobid.serverid] == "DELETED":
+                    self.logger.debug(f"deleted: {x.external_jobid}")
                     all_unknown_tasks.append(self.get_unknown_status(x.external_jobid))
             grouped_unknown_tasks = group_near(all_unknown_tasks)
             for tasks in grouped_unknown_tasks:
@@ -639,12 +666,13 @@ class Executor(RemoteExecutor):
                         instances_status.update(r)
                 await asyncio.sleep(0.2)
         # 
+        self.logger.debug(f"instance_status2: {instances_status}")
         err_jobid = {}
         for j in active_jobs:
-            if j.external_jobid.serverid is None:
-                state = "STARTFAILED"
-            else:
+            try:    
                 state = instances_status[j.external_jobid.serverid]
+            except KeyError as e:
+                raise WorkflowError(f"Instance status is unknown. {e}")
 
             if state in UNFINISHED_STATES:
                  self.logger.debug(
@@ -686,6 +714,7 @@ class Executor(RemoteExecutor):
                 # else:
                 #     identity_name = rule_name
                 identity_name = f"{rule_name}/{jid}"
+                makedirs(f"error_jobs/{identity_name}", exist_ok=True)
                 for lg in ["err.log", "std.log"]:
                     _bucket, _key = self.parse_url(f"{self.logpath}/{jid}/{lg}")
                     dowload_tasks.append(asyncio.to_thread(self.storage_client.downloadFile, _bucket, _key, f"error_jobs/{identity_name}/{lg}", 1024 * 10, 1, True))
