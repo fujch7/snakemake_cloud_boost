@@ -737,6 +737,7 @@ class Executor(RemoteExecutor):
     
     @retry_decorator             
     async def run_cancel(self, active_jobs):
+        await asyncio.sleep(30) # 华为云创建服务器是异步的，需要等待一下再取消
         instances_status = await self.list_all_instances([x.external_jobid.serverid for x in active_jobs])
         if (len(instances_status) < len(active_jobs)) or ("BUILD" in instances_status.values()):
             await asyncio.sleep(20) # "BUILD"状态可能无法释放，等待
