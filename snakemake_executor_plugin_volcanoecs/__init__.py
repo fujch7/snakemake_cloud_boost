@@ -75,7 +75,7 @@ class ExecutorSettings(ExecutorSettingsBase):
         },
     )
     region: Optional[str] = field(
-        default="cn-guangzhou",
+        default="cn-beijing",
         metadata={
             "help": "Volcano ECS region",
             "required": True,

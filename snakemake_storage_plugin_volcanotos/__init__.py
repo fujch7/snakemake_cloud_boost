@@ -64,14 +64,14 @@ class StorageProviderSettings(StorageProviderSettingsBase):
         },
     )
     endpoint: Optional[str] = field(
-        default="http://tos-cn-guangzhou.ivolces.com",
+        default="http://tos-cn-beijing.ivolces.com",
         metadata={
             "help": "TOS endpoint URL",
             "required": True,
         },
     )
     region: Optional[str] = field(
-        default="cn-guangzhou",
+        default="cn-beijing",
         metadata={
             "help": "TOS region",
             "required": True,
