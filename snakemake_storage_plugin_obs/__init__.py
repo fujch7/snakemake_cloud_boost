@@ -25,7 +25,7 @@ from snakemake_interface_common.logging import get_logger
 from snakemake_interface_storage_plugins.io import IOCacheStorageInterface,Mtime,get_constant_prefix
 import obs
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import time
 import re
 import asyncio
@@ -248,7 +248,9 @@ class StorageObject(
             all_time = [datetime.strptime(item.lastModified, "%Y/%m/%d %H:%M:%S").timestamp() for item in self.list_all_objects(bucket, prefix = f"{prefix}/")]
             return max(all_time)
         else:
-            return datetime.strptime(self.storage_client.getObjectMetadata(bucket, prefix).body.lastModified, "%a, %d %b %Y %H:%M:%S %Z").timestamp()
+            lastmodified = datetime.strptime(self.storage_client.getObjectMetadata(bucket, prefix).body.lastModified, "%a, %d %b %Y %H:%M:%S %Z")
+            lastmodified = lastmodified + timedelta(hours=8)
+            return lastmodified.timestamp()
             
 
     @set_defaults
