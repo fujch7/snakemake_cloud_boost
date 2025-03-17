@@ -700,7 +700,8 @@ class Executor(RemoteExecutor):
                     err_jobid[j.external_jobid.jobid] = j
                 self.report_job_error(j)
         if err_jobid:
-            dowload_tasks = []
+            download_tasks = []
+            download_files = []
             for jid in err_jobid:
                 rule_name = err_jobid[jid].job.name[0:30]
                 # wc_dict = err_jobid[jid].wildcards_dict
@@ -717,14 +718,17 @@ class Executor(RemoteExecutor):
                 makedirs(f"error_jobs/{identity_name}", exist_ok=True)
                 for lg in ["err.log", "std.log"]:
                     _bucket, _key = self.parse_url(f"{self.logpath}/{jid}/{lg}")
-                    dowload_tasks.append(asyncio.to_thread(self.storage_client.downloadFile, _bucket, _key, f"error_jobs/{identity_name}/{lg}", 1024 * 10, 1, True))
-            dowload_tasks = group_near(dowload_tasks)
-            for dt in dowload_tasks:
+                    download_files.append(f"error_jobs/{identity_name}/{lg}")
+                    download_tasks.append(asyncio.to_thread(self.storage_client.downloadFile, _bucket, _key, f"error_jobs/{identity_name}/{lg}", 1024 * 10, 1, True))
+            download_tasks = group_near(download_tasks)
+            for dt in download_tasks:
                 ret = await asyncio.gather(*dt, return_exceptions=True)
                 for r in ret:
                     if isinstance(r, Exception):
                         self.logger.warning(r)
                 await asyncio.sleep(0.2)
+            for f in download_files:
+                os.chmod(f, 0o644)
                                                      
     def cancel_jobs(self, active_jobs: List[SubmittedJobInfo]):
         # Cancel all active jobs.
