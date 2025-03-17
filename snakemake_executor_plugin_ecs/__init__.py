@@ -138,7 +138,7 @@ common_settings = CommonSettings(
     # are expected to specify False here.
     non_local_exec=True,
     # Whether the executor implies to not have a shared file system
-    implies_no_shared_fs=True, # 原False
+    implies_no_shared_fs=False, # 原False
     # whether to deploy workflow sources to default storage provider before execution
     # before run, snakemake resources will be uploaded to storage
     job_deploy_sources=True, # 原True

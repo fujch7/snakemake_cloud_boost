@@ -1443,7 +1443,7 @@ def get_argument_parser(profiles=None):
     group_behavior.add_argument(
         "--shared-fs-usage",
         nargs="+",
-        default=SharedFSUsage.all(),
+        default=SharedFSUsage.parse_choices_set(["persistence"]),
         choices=SharedFSUsage.choices(),
         parse_func=SharedFSUsage.parse_choices_set,
         help="Set assumptions on shared filesystem for non-local "
