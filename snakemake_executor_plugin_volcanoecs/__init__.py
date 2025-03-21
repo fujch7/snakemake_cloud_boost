@@ -180,6 +180,12 @@ class Executor(RemoteExecutor):
         self.storage_provider_settings = self.workflow.storage_provider_settings[self.workflow.storage_settings.default_storage_provider].get_settings()
         self.prefix1 = self.workflow.storage_settings.local_storage_prefix
         self.prefix2 = self.workflow.storage_settings.default_storage_provider
+        # item_number
+        self.item_number = None
+        if hasattr(self.workflow, "config"):
+            if hasattr(self.workflow.config, "item_number"):
+                self.item_number = self.workflow.config.item_number
+        #
         if self.prefix1.is_absolute():
             self.pwd = ""
         else:
@@ -522,7 +528,11 @@ class Executor(RemoteExecutor):
         remote_cmd = f"{command_prefix}{content}{command_suffix}"
         
         # wrapper 2
-        mgbash_script = f'''mgbash run -t {cores} -m {mem_gb} -n {remote_jobname} {mgbashParams} -s {remote_cmd_path}'''
+        if self.item_number:
+            tag_str = f'''-tag "orderNo={self.item_number}"'''
+        else:
+            tag_str = ""
+        mgbash_script = f'''mgbash run -t {cores} -m {mem_gb} -n {remote_jobname} {mgbashParams} -s {remote_cmd_path} {tag_str}'''
 
         self.logger.debug(f"Command of running mgbash:\n{mgbash_script}")
         with open(mgbash_script_path, "w") as f1, open(remote_cmd_path, "w") as f2:
