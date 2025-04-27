@@ -294,7 +294,8 @@ class StorageObject(
                 futures = []
                 for k in all_obj:
                     _ = k.key.removeprefix(f"{prefix}/")
-                    futures.append(executor.submit(self.storage_client.download_file, bucket, k.key, str(self.local_path()) + f"/{_}", part_size=1024 * 1024 * 64, task_num=5))
+                    if _:
+                        futures.append(executor.submit(self.storage_client.download_file, bucket, k.key, str(self.local_path()) + f"/{_}", part_size=1024 * 1024 * 64, task_num=5))
                 for future in futures:
                     future.result()
             # for k in all_obj:
