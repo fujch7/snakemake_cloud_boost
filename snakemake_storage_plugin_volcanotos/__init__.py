@@ -32,7 +32,7 @@ import asyncio
 from urllib.parse import urlparse
 from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
-
+import shutil
 
 
 def set_defaults(func):
@@ -285,6 +285,9 @@ class StorageObject(
         # print(f"retrieve_object: {bucket}   {prefix}")
         # print(f"self.local_path: {self.local_path()}")
         if self.is_dir(bucket=bucket, prefix=prefix):
+            if self.local_path().exists():
+                self.logger.warning(f"{str(self.local_path())} already exists and will be deleted before retrieving objects.")
+                shutil.rmtree(str(self.local_path()))
             self.local_path().mkdir(parents=True, exist_ok=True)
             all_obj = self.list_all_objects(bucket, prefix = f"{prefix}/")
             with ThreadPoolExecutor(5) as executor:
