@@ -304,6 +304,10 @@ class StorageObject(
     def store_object(self, bucket=None, prefix=None): # TODO
         # print("store_object: ", bucket, prefix)
         if self.local_path().is_dir():
+            if self.is_dir(bucket=bucket, prefix=prefix):
+                self.logger.warning(f"{self.query} is a non-empty directory and will be deleted before storing objects.")
+                for x in self.list_all_objects(bucket, prefix = f"{prefix}/"):
+                    self.storage_client.delete_object(bucket, x.key)
             with ThreadPoolExecutor(5) as executor:
                 futures = []
                 for abs_path, rel_path in get_all_files(str(self.local_path())):
