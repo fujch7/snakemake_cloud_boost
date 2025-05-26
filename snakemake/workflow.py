@@ -313,7 +313,7 @@ class Workflow(WorkflowExecutorInterface):
             async_run(obj.sources_managed_store())
 
     def write_source_archive(self, path: Path):
-        
+
         def oslistdir(p):
             file_paths = []
             for root, dirs, files in os.walk(p):
@@ -325,10 +325,11 @@ class Workflow(WorkflowExecutorInterface):
         def get_files():
             files = []
             # snake file
-            snakefile_path = os.path.dirname(self.main_snakefile)
-            for smk in oslistdir(snakefile_path):
-                if smk.endswith(".smk"):
-                    files.append(smk)
+            for x in self.included:
+                if ("snakemake_plugin_common" in x.path) or \
+                   (f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}" in x.path):
+                    raise WorkflowError(f"{x.path} contains 'snakemake_plugin_common' or 'snakemake_storage_plugin_{self.storage_settings.default_storage_provider}' which is not allowed.")
+                files.append(x.path)
             # resources
             for x in [f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}","snakemake_plugin_common"]:
                 for y in sys.path:

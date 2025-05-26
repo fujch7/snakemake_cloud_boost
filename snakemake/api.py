@@ -220,15 +220,31 @@ class SnakemakeApi(ApiBase):
             )
 
         import re
+        smk = {}
+        # [f"snakemake_storage_plugin_{storage_settings.default_storage_provider}","snakemake_plugin_common"]
         with tarfile.open(storage_object.local_path(), "r") as tar:
+            for member in tar.getmembers():
+                if member.isfile():
+                    if (f"snakemake_storage_plugin_{storage_settings.default_storage_provider}" in member.path) or \
+                       ("snakemake_plugin_common" in member.path):
+                        continue
+                    if member.path.endswith(".smk"):
+                        smk[str(member.path)] = str(member.path)
+            common_prefix = os.path.commonpath(smk.keys())
+            _dir = os.path.basename(common_prefix)
+            smk = {k: _dir + "/" + os.path.relpath(v, common_prefix) for k, v in smk.items()}
             for member in tar.getmembers():
                 if member.isfile():
                     file_content = tar.extractfile(member)
                     if file_content is not None:
-                        try:
-                            target_path = re.search(r"(snakemake_[^/]+/[^/]+)$", member.path).group(1)
-                        except Exception as e:
-                            raise ApiError(f"{e}\nmember.path: {member.path}")
+                        if str(member.path) in smk:
+                            target_path = smk[str(member.path)] # Snakefile
+                        else:
+                            try:
+                                target_path = re.search(rf"(snakemake_storage_plugin_{storage_settings.default_storage_provider}/.+|snakemake_plugin_common/.+)$", member.path).group(1) # snakemake lib
+                            except Exception as e:
+                                raise ApiError(f"{e}\nmember.path: {member.path}")
+
                         target_path = storage_object.provider.local_prefix / target_path
                         os.makedirs(os.path.dirname(target_path), exist_ok=True)
                         with open(target_path, "wb") as f:
