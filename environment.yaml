@@ -145,5 +145,7 @@ dependencies:
       - deprecated==1.2.14
       - pyinstaller==6.11.0
       - pyinstaller-hooks-contrib==2024.9
-      - esdk-obs-python
+      - tos==2.8.0
+      - volcengine-python-sdk==1.0.106
+      - esdk-obs-python 
       - huaweicloudsdkecs
