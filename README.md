@@ -12,7 +12,7 @@
 ```bash
 # 如果是第一次clone本仓库从步骤1开始，否则跳到步骤4
 # 1. 克隆仓库（使用 SSH 地址）
-git clone git@gitlab.magigene.com:fujch/snakemake-cloud-boost.git
+git clone git@gitlab.magigene.com:fujch/snakemake_cloud_boost.git
 
 # 2. 进入项目目录
 cd snakemake_pipeline_metagenome
@@ -20,7 +20,7 @@ cd snakemake_pipeline_metagenome
 # 3. 配置用户名和邮箱（如未全局配置过）
 git config user.name "你的名字"
 git config user.email "你的邮箱"
-git remote add origin git@gitlab.magigene.com:fujch/snakemake-cloud-boost.git
+git remote add origin git@gitlab.magigene.com:fujch/snakemake_cloud_boost.git
 
 # 4. 基于最新 develop 分支拉出新功能分支
 git checkout master
