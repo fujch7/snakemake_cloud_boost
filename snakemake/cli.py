@@ -727,13 +727,12 @@ def get_argument_parser(profiles=None):
         "--rerun-triggers",
         nargs="+",
         choices=RerunTrigger.choices(),
-        default=RerunTrigger.all(),
+        default=RerunTrigger.parse_choices_set(["mtime"]),
         parse_func=RerunTrigger.parse_choices_set,
         help="Define what triggers the rerunning of a job. By default, "
-        "all triggers are used, which guarantees that results are "
-        "consistent with the workflow code and configuration. If you "
-        "rather prefer the traditional way of just considering "
-        "file modification dates, use '--rerun-trigger mtime'.",
+        "only mtime is used, which just consider file modification dates. "
+        "If you rather prefer that results are consistent with the workflow "
+        "code and configuration, use '--rerun-trigger code,input,mtime,params,software-env '.",
     )
     group_exec.add_argument(
         "--force",
