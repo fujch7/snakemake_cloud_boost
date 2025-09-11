@@ -329,7 +329,7 @@ class Workflow(WorkflowExecutorInterface):
                 if ("snakemake_plugin_common" in x.path) or \
                    (f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}" in x.path):
                     raise WorkflowError(f"{x.path} contains 'snakemake_plugin_common' or 'snakemake_storage_plugin_{self.storage_settings.default_storage_provider}' which is not allowed.")
-                files.append(x.path)
+                files.append(os.path.abspath(x.path))
             # resources
             for x in [f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}","snakemake_plugin_common"]:
                 for y in sys.path:
