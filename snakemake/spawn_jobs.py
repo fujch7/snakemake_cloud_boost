@@ -214,6 +214,13 @@ class SpawnedJobArgsFactory:
             and self.workflow.remote_execution_settings.job_deploy_sources
             and not executor_common_settings.can_transfer_local_files
         ):
+
+            snakemake_repo = self.workflow.snakemake_repo
+            precommand.append(
+                f"{python_executable} -m snakemake --git-repo "
+                f"{snakemake_repo.repo} {snakemake_repo.commit} {snakemake_repo.repo_name}"
+            )
+
             archive = self.workflow.source_archive
             default_storage_provider_args = self.get_default_storage_provider_args()
             storage_provider_args = " ".join(self.get_storage_provider_args())

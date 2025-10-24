@@ -1421,6 +1421,11 @@ def get_argument_parser(profiles=None):
         help="Specify prefix for default storage provider. E.g. a bucket name.",
     )
     group_behavior.add_argument(
+        "--local-repo-prefix",
+        default=Path("/usr/local/workflow/resources"),
+        help="Specify prefix for default storage provider. E.g. a bucket name.",
+    )
+    group_behavior.add_argument(
         "--local-storage-prefix",
         default=".snakemake/storage",
         type=maybe_base64(expandvars(Path)),
@@ -1748,6 +1753,14 @@ def get_argument_parser(profiles=None):
         ),
     )
     group_internal.add_argument(
+        "--git-repo",
+        nargs=3,
+        metavar=("REPO", "COMMIT", "REPONAME"),
+        help=help_internal(
+            "Using git to update snakemake_cloud_boost repository on remote machine."
+        ),
+    )
+    group_internal.add_argument(
         "--target-jobs",
         nargs="+",
         parse_func=parse_target_jobs_cli_args,
@@ -2017,6 +2030,13 @@ def args_to_api(args, parser):
                     checksum,
                     storage_settings=storage_settings,
                     storage_provider_settings=storage_provider_settings,
+                )
+            elif args.git_repo:
+                repo, commit, reponame = args.git_repo
+                snakemake_api.git_repo(
+                    repo,
+                    commit,
+                    args.local_repo_prefix / reponame
                 )
             else:
                 workflow_api = snakemake_api.workflow(

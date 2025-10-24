@@ -55,6 +55,9 @@ from snakemake.common import (
 )
 from snakemake.resources import DefaultResources
 
+import random
+import time
+from git import Repo, InvalidGitRepositoryError, GitCommandError
 
 class ApiBase(ABC):
     def __post_init__(self):
@@ -225,9 +228,6 @@ class SnakemakeApi(ApiBase):
         with tarfile.open(storage_object.local_path(), "r") as tar:
             for member in tar.getmembers():
                 if member.isfile():
-                    if (f"snakemake_storage_plugin_{storage_settings.default_storage_provider}" in member.path) or \
-                       ("snakemake_plugin_common" in member.path):
-                        continue
                     smk[str(member.path)] = str(member.path)
             if len(smk.keys()) == 1:
                 common_prefix = os.path.dirname(list(smk.keys())[0])
@@ -241,18 +241,60 @@ class SnakemakeApi(ApiBase):
                 if member.isfile():
                     file_content = tar.extractfile(member)
                     if file_content is not None:
-                        if str(member.path) in smk:
-                            target_path = smk[str(member.path)] # Snakefile
-                        else:
-                            try:
-                                target_path = re.search(rf"(snakemake_storage_plugin_{storage_settings.default_storage_provider}/.+|snakemake_plugin_common/.+)$", member.path).group(1) # snakemake lib
-                            except Exception as e:
-                                raise ApiError(f"{e}\nmember.path: {member.path}")
+                        target_path = smk[str(member.path)] # Snakefile
                         target_path = storage_object.provider.local_prefix / target_path
                         os.makedirs(os.path.dirname(target_path), exist_ok=True)
                         with open(target_path, "wb") as f:
                             f.write(file_content.read())
 
+    def retry(self, func, max_retries=5, min_wait=1, max_wait=5, *args, **kwargs):
+        """
+        Retry wrapper for network-dependent Git operations.
+        """
+        for attempt in range(1, max_retries + 1):
+            try:
+                return func(*args, **kwargs)
+            except GitCommandError as e:
+                wait = random.uniform(min_wait, max_wait)
+                logger.warning(f"Operation failed (attempt {attempt}/{max_retries}): {e}. Retrying in {wait:.1f}s...")
+                time.sleep(wait)
+        raise ApiError(f"Operation failed after {max_retries} attempts: {func.__name__}")
+
+    def git_repo(self, repo_url: str, commit: str, path: str | Path) -> None:
+        """
+        Ensure that the specified path contains the given repository
+        and is checked out at the desired commit.
+        """
+        path = Path(path)
+
+        if path.exists():
+            try:
+                repo = Repo(path)
+            except InvalidGitRepositoryError:
+                raise ValueError(f"{path} exists but is not a valid Git repository")
+
+            current_commit = repo.head.commit.hexsha if not repo.bare else None
+            if current_commit == commit:
+                logger.info(f"Repository already at target commit {commit}, no checkout needed.")
+                return
+
+            # Check whether the commit exists locally
+            try:
+                repo.git.rev_parse(commit)
+                logger.info(f"Commit {commit} already exists locally. Checking out...")
+                repo.git.checkout(commit)
+            except GitCommandError:
+                logger.info(f"Commit {commit} not found locally. Fetching updates...")
+                self.retry(lambda: repo.remotes.origin.fetch())
+                self.retry(lambda: repo.git.checkout(commit))
+                logger.info(f"Checked out to commit {commit} after fetch")
+        else:
+            logger.info(f"Repository not found at {path}. Cloning from {repo_url}...")
+            def clone():
+                return Repo.clone_from(repo_url, path)
+            repo = self.retry(clone)
+            self.retry(lambda: repo.git.checkout(commit))
+            logger.info(f"Repository cloned and checked out to commit {commit}")
     # def deploy_sources(
     #     self,
     #     query: str,

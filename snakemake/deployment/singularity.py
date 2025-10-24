@@ -13,11 +13,13 @@ from snakemake.common import (
     get_snakemake_searchpaths,
     is_local_file,
     parse_uri,
+    async_run
 )
 from snakemake.exceptions import WorkflowError
 from snakemake.logging import logger
 from snakemake_interface_common.utils import lazy_property
-
+from snakemake_plugin_common.utils import storage_object_instance
+from shutil import move
 
 SNAKEMAKE_MOUNTPOINT = "/mnt/snakemake"
 
@@ -60,13 +62,19 @@ class Image:
         if not os.path.exists(self.path):
             logger.info(f"Pulling singularity image {self.url}.")
             try:
+                if self.scheme in {"tos", "obs"}:
+                    storage_img_obj = storage_object_instance(self.url)
+                    async_run(storage_img_obj.managed_retrieve())
+                    img_download_path = storage_img_obj.local_path()
+                    move(img_download_path, f"{self._img_dir}/{self.hash}.sif")
+                    return
+                logger.info(f"Building singularity sif.")
                 p = subprocess.check_output(
                     [
-                        "singularity",
-                        "pull",
-                        "--name",
-                        f"{self.hash}.simg",
-                        self.url,
+                        "apptainer",
+                        "build",
+                        f"{self.hash}.sif",
+                        f"docker-daemon://{parse_uri(self.url).uri_path}",
                     ],
                     cwd=self._img_dir,
                     stderr=subprocess.STDOUT,
@@ -81,7 +89,11 @@ class Image:
     def path(self):
         if self.is_local:
             return parse_uri(self.url).uri_path
-        return os.path.join(self._img_dir, self.hash) + ".simg"
+        return os.path.join(self._img_dir, self.hash) + ".sif"
+
+    @property
+    def scheme(self):
+        return parse_uri(self.url).scheme
 
     def __hash__(self):
         return hash(self.hash)
@@ -127,7 +139,7 @@ def shellcmd(
     if container_workdir:
         args += f" --pwd {repr(container_workdir)}"
 
-    cmd = "{} singularity {} exec --cleanenv --home {} {} {} {} -c '{}'".format(
+    cmd = "{} apptainer {} exec --cleanenv --home {} {} {} {} -c '{}'".format(
         envvars,
         "--quiet --silent" if quiet else "",
         repr(os.getcwd()),

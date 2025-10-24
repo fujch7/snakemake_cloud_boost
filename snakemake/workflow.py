@@ -128,9 +128,13 @@ import snakemake.ioutils
 import snakemake.ioflags
 from snakemake.jobs import jobs_to_rulenames
 
+import random
+import time
+from git import Repo, InvalidGitRepositoryError, GitCommandError
+
 
 SourceArchiveInfo = namedtuple("SourceArchiveInfo", ("query", "checksum"))
-
+SnakemakeRepoInfo = namedtuple("SnakemakeRepoInfo", ("repo", "repo_name", "commit"))
 
 @dataclass
 class Workflow(WorkflowExecutorInterface):
@@ -199,7 +203,7 @@ class Workflow(WorkflowExecutorInterface):
         self._executor_plugin = None
         self._storage_registry = StorageRegistry(self)
         self._source_archive = None
-
+        self._snakemake_repo = None
         _globals = globals()
         from snakemake.shell import shell
 
@@ -272,6 +276,13 @@ class Workflow(WorkflowExecutorInterface):
         )
         return self._source_archive
 
+    @property
+    def snakemake_repo(self):
+        assert self._snakemake_repo is not None, (
+            "bug: snakemake repo info accessed but snakemake repo does not exist "
+        )
+        return self._snakemake_repo
+
     # def upload_sources(self):
     #     assert self.storage_settings is not None
     #     with tempfile.NamedTemporaryFile(suffix="snakemake-sources.tar.xz") as tf:
@@ -293,7 +304,6 @@ class Workflow(WorkflowExecutorInterface):
 
     def upload_sources(self):
         assert self.storage_settings is not None
-        # print(self.storage_settings)
         with tempfile.NamedTemporaryFile(suffix="snakemake-sources.tar.xz") as tf:
             self.write_source_archive(Path(tf.name))
             tf.flush()
@@ -309,8 +319,47 @@ class Workflow(WorkflowExecutorInterface):
             obj = self.storage_registry.default_storage_provider.object(query)
             obj.set_local_path(Path(tf.name))
             logger.info("Uploading source archive to storage provider...")
-            # async_run(obj.managed_store())
             async_run(obj.sources_managed_store())
+        repo = self.get_current_repo_info(os.path.dirname(__file__))
+        if repo != None:
+            self._snakemake_repo = SnakemakeRepoInfo(repo["remote_url"], repo["repo_name"], repo["commit"])
+
+    def get_current_repo_info(self, path: Path | str = ".") -> dict | None:
+        """
+        Get information about the Git repository at or above the given path.
+        Returns:
+            dict: {
+                "root": repository root path,
+                "remote_url": default remote URL (origin),
+                "branch": current branch name,
+                "commit": current commit hash
+            }
+            If not in a Git repository, returns None.
+        """
+        def extract_repo_name(remote_url: str) -> str | None:
+            if not remote_url:
+                ret = None
+            # 匹配最后一个路径段（去掉.git）
+            match = re.search(r'([^/:]+?)(?:\.git)?$', remote_url.strip())
+            ret = match.group(1) if match else None
+            return ret
+
+        path = Path(path)
+        try:
+            repo = Repo(path, search_parent_directories=True)
+            root = str(repo.git.rev_parse("--show-toplevel"))
+            remote_url = repo.remotes.origin.url if repo.remotes else None
+            repo_name = extract_repo_name(remote_url) if remote_url else extract_repo_name(root)
+            return {
+                "root": root,
+                "repo_name": repo_name,
+                "remote_url": remote_url,
+                "branch": repo.active_branch.name,
+                "commit": repo.head.commit.hexsha
+            }
+        except InvalidGitRepositoryError:
+            logger.info(f"{path} is not a Git repository")
+            return None
 
     def write_source_archive(self, path: Path):
 
@@ -331,12 +380,12 @@ class Workflow(WorkflowExecutorInterface):
                     raise WorkflowError(f"{x.path} contains 'snakemake_plugin_common' or 'snakemake_storage_plugin_{self.storage_settings.default_storage_provider}' which is not allowed.")
                 files.append(os.path.abspath(x.path))
             # resources
-            for x in [f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}","snakemake_plugin_common"]:
-                for y in sys.path:
-                    temp_path = os.path.join(y, x)
-                    if os.path.exists(temp_path):
-                        files.extend(oslistdir(temp_path))
-                        break
+            # for x in [f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}","snakemake_plugin_common"]:
+            #     for y in sys.path:
+            #         temp_path = os.path.join(y, x)
+            #         if os.path.exists(temp_path):
+            #             files.extend(oslistdir(temp_path))
+            #             break
             for f in files:
                 if "__pycache__" not in f:
                     # print(f)

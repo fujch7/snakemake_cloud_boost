@@ -182,9 +182,12 @@ class Executor(RemoteExecutor):
         self.prefix2 = self.workflow.storage_settings.default_storage_provider
         # item_number
         self.item_number = None
+        self.sys_image = None
         if hasattr(self.workflow, "config"):
             if hasattr(self.workflow.config, "item_number"):
                 self.item_number = self.workflow.config.item_number
+            if hasattr(self.workflow.config, "sys_image"):
+                self.sys_image = self.workflow.config.sys_image
         #
         if self.prefix1.is_absolute():
             self.pwd = ""
@@ -193,12 +196,6 @@ class Executor(RemoteExecutor):
 
         self.snakefile_basename = basename(self.get_snakefile())
         self.snakefile_dirname  = basename(dirname(self.get_snakefile()))
-        # self.snakefile_basename_prefix, self.snakefile_basename_suffix = splitext(self.snakefile_basename)
-        # self.snakefile_basename_prefix_format = self.snakefile_basename_prefix.replace("-", "_")
-
-        # print("self.workflow.storage_settings.assume_common_workdir: ",self.workflow.storage_settings.assume_common_workdir)
-        # print("self.workflow.main_snakefile: ", self.workflow.main_snakefile)
-        # print("self.get_snakefile: ", self.get_snakefile())
         configuration = volcenginesdkcore.Configuration()
         configuration.ak = decrypto(self.storage_provider_settings.access_key_id)
         configuration.sk = decrypto(self.storage_provider_settings.secret_access_key)
@@ -306,19 +303,13 @@ class Executor(RemoteExecutor):
             middle_str = re.search(r"snakejob\.(.+)\.sh", self.get_jobname(job)).group(1)
         except AttributeError:
             middle_str = self.get_jobname(job)
-        # print(type(job.shellcmd.strip()))
-        # remote_jobname = self.mgbashProperties.username + "." + middle_str + "." + md5(job.shellcmd.strip().encode()).hexdigest()[0:9] # generate_random_letters(5)
-        # print(self.workflow.execution_settings.keep_going)
         if not job.is_group():
             self.logger.debug(f"middle_str: {middle_str}")
             self.logger.debug(f"job: {job.is_run} {job.is_shell}")
             if job.is_shell:
                 jn = self.mgbashProperties.username + job.shellcmd.strip()
-            # elif job.is_run:
             else:
                 jn = self.mgbashProperties.username + generate_random_letters(10)
-            # else:
-            #     raise WorkflowError("Not supported job style. Choose from 'run' or 'shell'.") 
             remote_jobname = middle_str + "." + sha256(jn.encode()).hexdigest()[0:8] # generate_random_letters(5)
         else:
             remote_jobname = middle_str.split(".")[0].split("_")[0] + "." + middle_str.split(".")[-1]
@@ -407,20 +398,13 @@ class Executor(RemoteExecutor):
         precommand = self.workflow.spawned_job_args_factory.precommand(
             executor_common_settings=self.common_settings
         )
-        #if not job.is_group():
-        #    if job.is_shell:
-        #        remote_executor = "command-wrapper"
-        #    else:
-        #        remote_executor = "command-wrapper" # "local"
-        #else:
-        #    remote_executor = "command-wrapper"
         remote_executor = "local"
-        if precommand:
-            precommand += " --local-storage-prefix /usr/local/workflow/sources &&"
+        # if precommand:
+        #     precommand += " --local-storage-prefix /usr/local/workflow/resources &&"
         # 去掉--configfiles
         general_args = re.sub(r"--configfiles \S+", "", general_args)
         if "--configfiles" in general_args:
-            logger.warning("Arg of '--configfiles' were not removed.")
+            self.logger.warning("Arg of '--configfiles' were not removed.")
         self.logger.debug(f"General_args after remove --configfiles: {general_args}")
         #
 
@@ -431,11 +415,17 @@ class Executor(RemoteExecutor):
             some_useful_args = ""
         # 
         
-        # pull docker image
+        # pull image
         if hasattr(job.resources, "docker_image"):
             pull_image = f"pullImage.py {job.resources.docker_image} --max_retries 5 &&"
         else:
             pull_image = ""
+        
+        prepare_for_sif = ""
+        if hasattr(job, "container"):
+            if job.container.startswith("docker://"):
+                _img = job.container.removeprefix("docker://")
+                prepare_for_sif = f"pullImage.py {_img} --max_retries 5 &&"
         # 
 
         args = join_cli_args(
@@ -447,11 +437,12 @@ class Executor(RemoteExecutor):
                 # "mgbash pdownload -s snakemake/sources -t /usr/local/workflow/sources &&",
                 "export PATH=/usr/local/workflow/mambaforge/envs/snakemake/bin/:/usr/local/workflow/bin:$PATH &&",
                 f"mkdir -p {self.pwd}{self.prefix1}/{self.prefix2} &&", # "cd {self.pwd}{self.prefix1}/{self.prefix2} &&",
-                precommand, # pip install & deploy,
+                precommand + " &&", # pip install & deploy,
                 pull_image,
+                prepare_for_sif,
                 "python3", # python
                 "-m snakemake", # -m snakemake
-                format_cli_arg("--snakefile", f"/usr/local/workflow/sources/{self.snakefile_dirname}/{self.snakefile_basename}"), # --snakefile workflow.smk
+                format_cli_arg("--snakefile", f"{self.pwd}{self.prefix1}/{self.snakefile_dirname}/{self.snakefile_basename}"), # --snakefile workflow.smk
                 f"--executor {remote_executor}",
                 self.my_get_job_args(job), # --target-jobs 'worker1:' --allowed-rules 'worker1' --cores 16 --attempt 1 --force-use-threads
                 general_args, # --force --target-files-omit-workdir-adjustment...
@@ -532,7 +523,11 @@ class Executor(RemoteExecutor):
             tag_str = f'''-tag "orderNo={self.item_number}"'''
         else:
             tag_str = ""
-        mgbash_script = f'''mgbash run -t {cores} -m {mem_gb} -n {remote_jobname} {mgbashParams} -s {remote_cmd_path} {tag_str}'''
+        if self.sys_image:
+            sys_image_str = f"-i {self.sys_image}"
+        else:
+            sys_image_str = ""
+        mgbash_script = f'''mgbash run -t {cores} -m {mem_gb} -n {remote_jobname} {mgbashParams} -s {remote_cmd_path} {tag_str} {sys_image_str}'''
 
         self.logger.debug(f"Command of running mgbash:\n{mgbash_script}")
         with open(mgbash_script_path, "w") as f1, open(remote_cmd_path, "w") as f2:
