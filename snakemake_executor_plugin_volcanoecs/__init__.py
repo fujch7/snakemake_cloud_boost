@@ -184,10 +184,14 @@ class Executor(RemoteExecutor):
         self.item_number = None
         self.sys_image = None
         if hasattr(self.workflow, "config"):
-            if hasattr(self.workflow.config, "item_number"):
-                self.item_number = self.workflow.config.item_number
-            if hasattr(self.workflow.config, "sys_image"):
-                self.sys_image = self.workflow.config.sys_image
+            if isinstance(self.workflow.config, dict):
+                self.item_number = self.workflow.config.get("item_number", None)
+                self.sys_image = self.workflow.config.get("sys_image", None)
+            else:
+                if hasattr(self.workflow.config, "item_number"):
+                    self.item_number = self.workflow.config.item_number
+                if hasattr(self.workflow.config, "sys_image"):
+                    self.sys_image = self.workflow.config.sys_image
         #
         if self.prefix1.is_absolute():
             self.pwd = ""
