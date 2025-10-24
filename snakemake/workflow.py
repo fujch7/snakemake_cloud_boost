@@ -134,7 +134,6 @@ from git import Repo, InvalidGitRepositoryError, GitCommandError
 
 
 SourceArchiveInfo = namedtuple("SourceArchiveInfo", ("query", "checksum"))
-SnakemakeRepoInfo = namedtuple("SnakemakeRepoInfo", ("repo", "repo_name", "commit"))
 
 @dataclass
 class Workflow(WorkflowExecutorInterface):
@@ -283,25 +282,6 @@ class Workflow(WorkflowExecutorInterface):
         )
         return self._snakemake_repo
 
-    # def upload_sources(self):
-    #     assert self.storage_settings is not None
-    #     with tempfile.NamedTemporaryFile(suffix="snakemake-sources.tar.xz") as tf:
-    #         self.write_source_archive(Path(tf.name))
-    #         tf.flush()
-    #         with open(tf.name, "rb") as f:
-    #             checksum = hashlib.file_digest(f, "sha256").hexdigest()
-
-    #         prefix = self.storage_settings.default_storage_prefix
-    #         if prefix:
-    #             prefix = f"{prefix}/"
-    #         query = f"{prefix}snakemake-workflow-sources.{checksum}.tar.xz"
-    #         self._source_archive = SourceArchiveInfo(query, checksum)
-
-    #         obj = self.storage_registry.default_storage_provider.object(query)
-    #         obj.set_local_path(Path(tf.name))
-    #         logger.info("Uploading source archive to storage provider...")
-    #         async_run(obj.managed_store())
-
     def upload_sources(self):
         assert self.storage_settings is not None
         with tempfile.NamedTemporaryFile(suffix="snakemake-sources.tar.xz") as tf:
@@ -320,9 +300,53 @@ class Workflow(WorkflowExecutorInterface):
             obj.set_local_path(Path(tf.name))
             logger.info("Uploading source archive to storage provider...")
             async_run(obj.sources_managed_store())
+
         repo = self.get_current_repo_info(os.path.dirname(__file__))
         if repo != None:
-            self._snakemake_repo = SnakemakeRepoInfo(repo["remote_url"], repo["repo_name"], repo["commit"])
+            with tempfile.NamedTemporaryFile(suffix="snakemake-sources.tar.xz") as tf:
+                self.write_snakemake_archive(Path(tf.name), repo["root"])
+                tf.flush()
+                with open(tf.name, "rb") as f:
+                    checksum = hashlib.file_digest(f, "sha256").hexdigest()
+
+                prefix = self.storage_settings.default_storage_prefix
+                if prefix:
+                    prefix = f"{prefix}/"
+                query = f"{prefix}snakemake-repo-sources.{checksum}.tar.xz"
+                self._snakemake_repo = SourceArchiveInfo(query, checksum)
+
+                obj = self.storage_registry.default_storage_provider.object(query)
+                obj.set_local_path(Path(tf.name))
+                logger.info("Uploading snakemake repo to storage provider...")
+                async_run(obj.sources_managed_store())
+
+
+    def write_snakemake_archive(self, src: Path, path: str):
+
+        def get_files(p):
+            def walk_clean(p):
+                for root, dirs, files in os.walk(path):
+                    dirs[:] = [
+                        d for d in dirs
+                        if not (d.startswith('.') or d == '__pycache__')
+                    ]
+
+                    visible_files = [
+                        f for f in files
+                        if not f.startswith('.')
+                    ]
+
+                    yield root, dirs, visible_files
+
+            for root, dirs, files in walk_clean(p):
+                for f in files:
+                    file_path = os.path.join(root, f)
+                    yield os.path.abspath(file_path)
+
+        assert src.suffixes == [".tar", ".xz"]
+        with tarfile.open(src, "w:xz") as archive:
+            for f in get_files(path):
+                archive.add(f)
 
     def get_current_repo_info(self, path: Path | str = ".") -> dict | None:
         """
@@ -363,32 +387,13 @@ class Workflow(WorkflowExecutorInterface):
 
     def write_source_archive(self, path: Path):
 
-        def oslistdir(p):
-            file_paths = []
-            for root, dirs, files in os.walk(p):
-                for f in files:
-                    file_path = os.path.join(root, f)
-                    file_paths.append(os.path.abspath(file_path))
-            return file_paths
-        
         def get_files():
             files = []
             # snake file
             for x in self.included:
-                if ("snakemake_plugin_common" in x.path) or \
-                   (f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}" in x.path):
-                    raise WorkflowError(f"{x.path} contains 'snakemake_plugin_common' or 'snakemake_storage_plugin_{self.storage_settings.default_storage_provider}' which is not allowed.")
                 files.append(os.path.abspath(x.path))
-            # resources
-            # for x in [f"snakemake_storage_plugin_{self.storage_settings.default_storage_provider}","snakemake_plugin_common"]:
-            #     for y in sys.path:
-            #         temp_path = os.path.join(y, x)
-            #         if os.path.exists(temp_path):
-            #             files.extend(oslistdir(temp_path))
-            #             break
             for f in files:
                 if "__pycache__" not in f:
-                    # print(f)
                     # The kubernetes API can't create secret files larger than 1MB.
                     source_file_size = os.path.getsize(f)
                     max_file_size = 10000000
@@ -408,36 +413,6 @@ class Workflow(WorkflowExecutorInterface):
         with tarfile.open(path, "w:xz") as archive:
             for f in get_files():
                 archive.add(f)
-
-    # def write_source_archive(self, path: Path):
-    #     def get_files():
-    #         for f in self.dag.get_sources():
-    #             if f.startswith(".."):
-    #                 logger.warning(
-    #                     "Ignoring source file {}. Only files relative "
-    #                     "to the working directory are allowed.".format(f)
-    #                 )
-    #                 continue
-
-    #             # The kubernetes API can't create secret files larger than 1MB.
-    #             source_file_size = os.path.getsize(f)
-    #             max_file_size = 10000000
-    #             if source_file_size > max_file_size:
-    #                 logger.warning(
-    #                     "Skipping the source file for upload {f}. Its size "
-    #                     "{source_file_size} exceeds "
-    #                     "the maximum file size (10MB). Consider to provide the file as "
-    #                     "input file instead.".format(
-    #                         f=f, source_file_size=source_file_size
-    #                     )
-    #                 )
-    #                 continue
-    #             yield f
-
-    #     assert path.suffixes == [".tar", ".xz"]
-    #     with tarfile.open(path, "w:xz") as archive:
-    #         for f in get_files():
-    #             archive.add(f)
 
     @property
     def enable_cache(self):

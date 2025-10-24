@@ -222,9 +222,7 @@ class SnakemakeApi(ApiBase):
                 f"expected checksum ({checksum})."
             )
 
-        import re
         smk = {}
-        # [f"snakemake_storage_plugin_{storage_settings.default_storage_provider}","snakemake_plugin_common"]
         with tarfile.open(storage_object.local_path(), "r") as tar:
             for member in tar.getmembers():
                 if member.isfile():
@@ -246,112 +244,6 @@ class SnakemakeApi(ApiBase):
                         os.makedirs(os.path.dirname(target_path), exist_ok=True)
                         with open(target_path, "wb") as f:
                             f.write(file_content.read())
-
-    def retry(self, func, max_retries=5, min_wait=1, max_wait=5, *args, **kwargs):
-        """
-        Retry wrapper for network-dependent Git operations.
-        """
-        for attempt in range(1, max_retries + 1):
-            try:
-                return func(*args, **kwargs)
-            except GitCommandError as e:
-                wait = random.uniform(min_wait, max_wait)
-                logger.warning(f"Operation failed (attempt {attempt}/{max_retries}): {e}. Retrying in {wait:.1f}s...")
-                time.sleep(wait)
-        raise ApiError(f"Operation failed after {max_retries} attempts: {func.__name__}")
-
-    def git_repo(self, repo_url: str, commit: str, path: str | Path) -> None:
-        """
-        Ensure that the specified path contains the given repository
-        and is checked out at the desired commit.
-        """
-        path = Path(path)
-
-        if path.exists():
-            try:
-                repo = Repo(path)
-            except InvalidGitRepositoryError:
-                raise ValueError(f"{path} exists but is not a valid Git repository")
-
-            current_commit = repo.head.commit.hexsha if not repo.bare else None
-            if current_commit == commit:
-                logger.info(f"Repository already at target commit {commit}, no checkout needed.")
-                return
-
-            # Check whether the commit exists locally
-            try:
-                repo.git.rev_parse(commit)
-                logger.info(f"Commit {commit} already exists locally. Checking out...")
-                repo.git.checkout(commit)
-            except GitCommandError:
-                logger.info(f"Commit {commit} not found locally. Fetching updates...")
-                self.retry(lambda: repo.remotes.origin.fetch())
-                self.retry(lambda: repo.git.checkout(commit))
-                logger.info(f"Checked out to commit {commit} after fetch")
-        else:
-            logger.info(f"Repository not found at {path}. Cloning from {repo_url}...")
-            def clone():
-                return Repo.clone_from(repo_url, path)
-            repo = self.retry(clone)
-            self.retry(lambda: repo.git.checkout(commit))
-            logger.info(f"Repository cloned and checked out to commit {commit}")
-    # def deploy_sources(
-    #     self,
-    #     query: str,
-    #     checksum: str,
-    #     storage_settings: StorageSettings,
-    #     storage_provider_settings: Dict[str, TaggedSettings],
-    # ):
-    #     if (
-    #         storage_settings.default_storage_provider is None
-    #         or storage_settings.default_storage_prefix is None
-    #     ):
-    #         raise ApiError(
-    #             "A default storage provider and prefix has to be set for deployment of "
-    #             "sources."
-    #         )
-
-    #     self._check_default_storage_provider(storage_settings=storage_settings)
-
-    #     plugin = StoragePluginRegistry().get_plugin(
-    #         storage_settings.default_storage_provider
-    #     )
-    #     if not plugin.is_read_write():
-    #         raise ApiError(
-    #             f"Default storage provider {storage_settings.default_storage_provider} "
-    #             "is not a read-write storage provider."
-    #         )
-
-    #     plugin_settings = storage_provider_settings.get(
-    #         storage_settings.default_storage_provider
-    #     ).get_settings(None)
-
-    #     plugin.validate_settings(plugin_settings)
-
-    #     provider_instance = plugin.storage_provider(
-    #         local_prefix=storage_settings.local_storage_prefix,
-    #         settings=plugin_settings,
-    #         is_default=True,
-    #     )
-    #     query_validity = provider_instance.is_valid_query(query)
-    #     if not query_validity:
-    #         raise ApiError(
-    #             f"Error when applying default storage provider "
-    #             f"{storage_settings.default_storage_provider} to upload workflow "
-    #             f"sources. {query_validity}"
-    #         )
-    #     storage_object = provider_instance.object(query)
-    #     async_run(storage_object.managed_retrieve())
-    #     with open(storage_object.local_path(), "rb") as f:
-    #         obtained_checksum = hashlib.file_digest(f, "sha256").hexdigest()
-    #     if obtained_checksum != checksum:
-    #         raise ApiError(
-    #             f"Checksum of retrieved sources ({obtained_checksum}) does not match "
-    #             f"expected checksum ({checksum})."
-    #         )
-    #     with tarfile.open(storage_object.local_path(), "r") as tar:
-    #         tar.extractall()
-
 
     def print_exception(self, ex: Exception):
         """Print an exception during workflow execution in a human readable way
