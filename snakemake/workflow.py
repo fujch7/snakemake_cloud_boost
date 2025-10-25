@@ -134,6 +134,7 @@ from git import Repo, InvalidGitRepositoryError, GitCommandError
 
 
 SourceArchiveInfo = namedtuple("SourceArchiveInfo", ("query", "checksum"))
+SnakemakeRepoInfo = namedtuple("SnakemakeRepoInfo", ("query", "checksum", "repo_name"))
 
 @dataclass
 class Workflow(WorkflowExecutorInterface):
@@ -312,8 +313,8 @@ class Workflow(WorkflowExecutorInterface):
                 prefix = self.storage_settings.default_storage_prefix
                 if prefix:
                     prefix = f"{prefix}/"
-                query = f"{prefix}snakemake-repo-sources.{checksum}.tar.xz"
-                self._snakemake_repo = SourceArchiveInfo(query, checksum)
+                query = f"{prefix}{repo['repo_name']}.{checksum}.tar.xz"
+                self._snakemake_repo = SnakemakeRepoInfo(query, checksum, repo["repo_name"])
 
                 obj = self.storage_registry.default_storage_provider.object(query)
                 obj.set_local_path(Path(tf.name))

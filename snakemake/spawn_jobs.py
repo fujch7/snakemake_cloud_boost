@@ -220,10 +220,12 @@ class SpawnedJobArgsFactory:
             default_storage_provider_args = self.get_default_storage_provider_args()
             storage_provider_args = " ".join(self.get_storage_provider_args())
             precommand.append(
-                f"{python_executable} -m snakemake --deploy-sources "
-                f"{snakemake_repo.query} {snakemake_repo.checksum} {default_storage_provider_args} "
-                f"{storage_provider_args}"
+                f"mgbash download -s {snakemake_repo.query} -t {snakemake_repo.query}"
             )
+            precommand.append(
+                f"deploy_repo.py {snakemake_repo.query} {snakemake_repo.checksum} {snakemake_repo.repo_name} --local-storage-prefix {self.workflow.storage_settings.local_storage_prefix}"
+            )
+
             precommand.append(
                 f"{python_executable} -m snakemake --deploy-sources "
                 f"{archive.query} {archive.checksum} {default_storage_provider_args} "
