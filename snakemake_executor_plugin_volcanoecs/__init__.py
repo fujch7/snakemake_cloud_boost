@@ -517,7 +517,7 @@ class Executor(RemoteExecutor):
                     "expected."
                 )
        
-        remote_cmd_path = f"{self.remote_script_dir}/.{remote_jobname}.cmd.sh"
+        remote_cmd_path = f"{self.remote_script_dir}/.{remote_jobname}.sh"
         mgbash_script_path = f"{self.remote_script_dir}/{remote_jobname}.sh"
         # wrapper 1
         remote_cmd = f"{command_prefix}{content}{command_suffix}"
