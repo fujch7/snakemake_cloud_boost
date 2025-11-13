@@ -10,9 +10,9 @@ import os
 import time
 import threading
 from pathlib import Path
-
+import re
+from snakemake_plugin_common.utils import Configs
 from snakemake.logging import logger
-
 #: Interval (in seconds) between measuring resource usage
 BENCHMARK_INTERVAL = 30
 #: Interval (in seconds) between measuring resource usage before
@@ -49,7 +49,7 @@ class BenchmarkRecord:
                 "resources",
                 "input_size_mb",
             ]
-
+            header.append("mgbash")
         return header
 
     def __init__(
@@ -113,7 +113,6 @@ class BenchmarkRecord:
         self.skipped_procs = set()
         #: Track if data has been collected
         self.data_collected = False
-
     def timedelta_to_str(self, x):
         """Conversion of timedelta to str without fractions of seconds"""
         mm, ss = divmod(x.seconds, 60)
@@ -141,6 +140,50 @@ class BenchmarkRecord:
 
     def input_size_mb(self):
         return {file: Path(file).stat().st_size / 1024 / 1024 for file in self.input}
+
+    def mg_properties(self):
+        props = {}
+        props["user_id"] = os.environ.get("MG_USER_ID", "NA")
+        props["job_name"] = os.environ.get("MG_JOB_NAME", "NA")
+        props["job_id"] = os.environ.get("MG_JOB_ID", "NA")
+        mg = Configs(os.path.expanduser("~/.mgbash/userConfig.properties"))
+        if props["user_id"] == "NA":
+            props["user_id"] = mg.get("userId", "NA")
+        props["user_name"] = mg.get("username", "NA")
+        props["data_path"] = mg.get("dataPath", "NA")
+        log_file = "/usr/local/magigene-bash/workspace/logs/monitor.log"
+        if os.path.exists(log_file):
+            pattern = re.compile(
+                r"当前cpu使用率：([\d.]+)%.*?"
+                r"平均cpu使用率：([\d.]+)%.*?"
+                r"最大cpu使用率：([\d.]+)%.*?"
+                r"当前内存占用：([\d.eE+-]+)\(([\d.]+)%\).*?"
+                r"平均内存占用：([\d.eE+-]+)\(([\d.]+)%\).*?"
+                r"最大内存占用：([\d.eE+-]+)\(([\d.]+)%\)"
+            )
+            
+            with open(log_file, "r", encoding="utf-8") as f:
+                content = f.read()
+            
+            match = pattern.search(content)
+            if match:
+                data = {
+                    "current_cpu_usage_percent": float(match.group(1)),
+                    "average_cpu_usage_percent": float(match.group(2)),
+                    "max_cpu_usage_percent": float(match.group(3)),
+                    "current_memory_usage_bytes": float(match.group(4)),
+                    "current_memory_usage_percent": float(match.group(5)),
+                    "average_memory_usage_bytes": float(match.group(6)),
+                    "average_memory_usage_percent": float(match.group(7)),
+                    "max_memory_usage_bytes": float(match.group(8)),
+                    "max_memory_usage_percent": float(match.group(9)),
+                }
+            else:
+                data = {}
+        else:
+            data = {}
+        props["monitor"] = data
+        return props
 
     def get_benchmarks(self, extended_fmt=False):
         logger.debug(
@@ -195,6 +238,7 @@ class BenchmarkRecord:
                 self.parse_resources(),
                 self.input_size_mb(),
             ]
+            record.append(self.mg_properties())
         return record
 
     def to_tsv(self, extended_fmt):
