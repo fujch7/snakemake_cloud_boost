@@ -1537,7 +1537,7 @@ def get_argument_parser(profiles=None):
     )
     group_behavior.add_argument(
         "--benchmark-extended",
-        default=False,
+        default=True,
         action="store_true",
         help="Write extended benchmarking metrics.",
     )

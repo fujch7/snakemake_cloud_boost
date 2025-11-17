@@ -170,6 +170,7 @@ class Executor(RealExecutor):
             job.rule.basedir,
             self.workflow.sourcecache.cache_path,
             self.workflow.sourcecache.runtime_cache_path,
+            job.container_args
         )
 
     def run_single_job(self, job: SingleJobExecutorInterface):
@@ -305,6 +306,7 @@ def run_wrapper(
     basedir,
     sourcecache_path,
     runtime_sourcecache_path,
+    container_args
 ):
     """
     Wrapper around the run method that handles exceptions and benchmarking.
@@ -385,6 +387,7 @@ def run_wrapper(
                             basedir,
                             sourcecache_path,
                             runtime_sourcecache_path,
+                            container_args
                         )
                     else:
                         # The benchmarking is started here as we have a run section
@@ -416,6 +419,7 @@ def run_wrapper(
                                 basedir,
                                 sourcecache_path,
                                 runtime_sourcecache_path,
+                                container_args
                             )
                     # Store benchmark record for this iteration
                     bench_records.append(bench_record)
@@ -445,6 +449,7 @@ def run_wrapper(
                     basedir,
                     sourcecache_path,
                     runtime_sourcecache_path,
+                    container_args
                 )
     except (KeyboardInterrupt, SystemExit) as e:
         # Re-raise the keyboard interrupt in order to record an error in the

@@ -130,8 +130,6 @@ from snakemake.jobs import jobs_to_rulenames
 
 import random
 import time
-from git import Repo, InvalidGitRepositoryError, GitCommandError
-
 
 SourceArchiveInfo = namedtuple("SourceArchiveInfo", ("query", "checksum"))
 SnakemakeRepoInfo = namedtuple("SnakemakeRepoInfo", ("query", "checksum", "repo_name"))
@@ -361,6 +359,7 @@ class Workflow(WorkflowExecutorInterface):
             }
             If not in a Git repository, returns None.
         """
+        from git import Repo, InvalidGitRepositoryError
         def extract_repo_name(remote_url: str) -> str | None:
             if not remote_url:
                 ret = None
@@ -1927,6 +1926,7 @@ class Workflow(WorkflowExecutorInterface):
             rule.template_engine = ruleinfo.template_engine
             rule.cwl = ruleinfo.cwl
             rule.basedir = self.current_basedir
+            rule.container_args = ruleinfo.container_args
 
             if ruleinfo.handover:
                 if not ruleinfo.resources:
@@ -2198,6 +2198,13 @@ class Workflow(WorkflowExecutorInterface):
     def shellcmd(self, cmd):
         def decorate(ruleinfo):
             ruleinfo.shellcmd = cmd
+            return ruleinfo
+
+        return decorate
+
+    def container_args(self, ca):
+        def decorate(ruleinfo):
+            ruleinfo.container_args = ca
             return ruleinfo
 
         return decorate

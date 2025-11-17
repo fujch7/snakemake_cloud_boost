@@ -57,7 +57,6 @@ from snakemake.resources import DefaultResources
 
 import random
 import time
-from git import Repo, InvalidGitRepositoryError, GitCommandError
 
 class ApiBase(ABC):
     def __post_init__(self):

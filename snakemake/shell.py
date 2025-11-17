@@ -203,7 +203,7 @@ class shell:
         env_modules = context.get("env_modules", None)
         shadow_dir = context.get("shadow_dir", None)
         resources = context.get("resources", {})
-        singularity_args = context.get("singularity_args", "")
+        singularity_args = " ".join([context.get("singularity_args", ""), context.get("container_args", "")])
         threads = context.get("threads", 1)
 
         shell_executable = resources.get("shell_exec")

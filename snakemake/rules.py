@@ -122,6 +122,7 @@ class Rule(RuleInterface):
         self.benchmark_modifier = None
         self.ruleinfo = None
         self.module_globals = None
+        self.container_args = None
 
     @property
     def name(self):

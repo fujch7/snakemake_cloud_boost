@@ -420,6 +420,10 @@ class Job(AbstractJob, SingleJobExecutorInterface, JobReportInterface):
         return self.resources._cores
 
     @property
+    def container_args(self):
+        return self.rule.container_args
+
+    @property
     def params(self):
         if self._params is None:
             self._expand_params()
@@ -959,6 +963,7 @@ class Job(AbstractJob, SingleJobExecutorInterface, JobReportInterface):
                 rule=self.rule.name,
                 rulename=self.rule.name,
                 bench_iteration=None,
+                container_args = self.rule.container_args
             )
         )
         _variables.update(variables)
@@ -1590,6 +1595,7 @@ class GroupJob(AbstractJob, GroupJobExecutorInterface):
                 rule="GROUP",
                 rulename="GROUP",
                 resources=self.resources,
+                container_args = self.rule.container_args
             )
         )
         _variables.update(variables)

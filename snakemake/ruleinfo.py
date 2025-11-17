@@ -46,6 +46,7 @@ class RuleInfo:
         self.handover = False
         self.default_target = False
         self.localrule = False
+        self.container_args = ""
 
     def __copy__(self):
         """Return a copy of this ruleinfo."""
