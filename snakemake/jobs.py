@@ -1595,7 +1595,6 @@ class GroupJob(AbstractJob, GroupJobExecutorInterface):
                 rule="GROUP",
                 rulename="GROUP",
                 resources=self.resources,
-                container_args = self.rule.container_args
             )
         )
         _variables.update(variables)
